@@ -19,7 +19,7 @@ Updated **Halium 16 / Linux 6.6.138 (GKI v4)** kernel, boot images, and Droidian
 
 ## Sources & Host Patch
 
-- **GKI Kernel**: `ubports/.../kernel-android-common` branch `android15-6.6-halium` (**6.6.138**)
+- **GKI Kernel**: `itisFarzin/kernel-android-common` (fork of `shk1999/kernel-android-common`, PR https://github.com/shk1999/kernel-android-common/pull/2) branch `android15-6.6-halium` (**6.6.138**), configured via `deviceinfo_kernel_source` in `deviceinfo`
 - **Device & MTK Modules**: `ubports/.../volla-phone-quintus/kernel-volla-mt6877-device-modules` & `kernel-volla-mt6877-modules` branch `halium-16.0`
 - **Reference Configs**: `ubports/.../volla-algiz` (`halium-16.0`), `HelloVolla/droid-config-halium-algiz` (`halium-16.0`), `droidian-devices/adaptation-volla-algiz`
 - **Toolchain**: Google `clang-r510928` (`main-kernel-build-2024`), `LLVM=1 LLVM_IAS=1`
