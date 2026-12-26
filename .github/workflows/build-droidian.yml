@@ -126,7 +126,7 @@ jobs:
       - name: Build adaptation-daria-zahedan packages
         run: |
           mkdir -p ws/adapt-out
-          git clone --depth=1 https://github.com/shk1999/adaptation-daria-zahedan.git ws/adaptation-daria-zahedan
+          git clone --depth=1 https://github.com/itisFarzin/adaptation-daria-zahedan.git ws/adaptation-daria-zahedan
           cd ws/adaptation-daria-zahedan
           dpkg-buildpackage -us -uc -d -aarm64 -b
           mv -f ../adaptation-daria-zahedan*.deb ../adapt-out/
@@ -318,7 +318,7 @@ jobs:
           cd "${{ github.workspace }}/ws"
           git clone --depth=1 -b "${{ github.ref_name }}" https://github.com/shk1999/linux-android-daria-zahedan.git build-halium16 || \
             git clone --depth=1 https://github.com/shk1999/linux-android-daria-zahedan.git build-halium16
-          git clone --depth=1 https://github.com/shk1999/adaptation-daria-zahedan.git adaptation-daria-zahedan
+          git clone --depth=1 https://github.com/itisFarzin/adaptation-daria-zahedan.git adaptation-daria-zahedan
 
       - name: Download staged artifacts from jobs
         uses: actions/download-artifact@v4
