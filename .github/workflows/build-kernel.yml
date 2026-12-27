@@ -63,7 +63,18 @@ jobs:
             workdir/downloads/ramdisk-vendor_boot.img \
             workdir/downloads/ramdisk-recovery.img-merged-fragment \
             volla-algiz.dtb
-          (cd "${{ github.workspace }}/ws/build-halium16" && find deviceinfo ramdisk-overlay -type f | LC_ALL=C sort | xargs sha256sum | sha256sum) | awk '{print $1}' > "${{ github.workspace }}/ws/kernel-out/deviceinfo.sha256"
+          source deviceinfo
+          KERNEL_SHA="$(git ls-remote "$deviceinfo_kernel_source" "refs/heads/$deviceinfo_kernel_source_branch" | awk '{print $1}')"
+          test -n "$KERNEL_SHA"
+          CACHE_TOKEN="$( (find deviceinfo ramdisk-overlay -type f | LC_ALL=C sort | xargs sha256sum | sha256sum) | awk '{print $1}'):${KERNEL_SHA}"
+          while IFS= read -r spec; do
+            [ -n "$spec" ] || continue
+            url="${spec#*=}"; rev="${url#*#}"; url="${url%%#*}"
+            sha="$(git ls-remote "$url" "refs/heads/$rev" | awk '{print $1}')"
+            test -n "$sha"
+            CACHE_TOKEN="${CACHE_TOKEN}:${sha}"
+          done <<< "$deviceinfo_kernel_extra_repos"
+          printf '%s' "$CACHE_TOKEN" > "${{ github.workspace }}/ws/kernel-out/deviceinfo.sha256"
           (cd "${{ github.workspace }}/ws/kernel-out" && sha256sum * > SHA256SUMS-kernel)
           ls -lh "${{ github.workspace }}/ws/kernel-out/"
 

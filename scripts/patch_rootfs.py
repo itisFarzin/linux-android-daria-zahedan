@@ -18,6 +18,50 @@ def read_from_img(path):
     )
     return res.stdout
 
+def selected_kernel_release():
+    if not os.path.isdir(MODULES_DIR):
+        sys.exit(f"Kernel modules directory not found: {MODULES_DIR}")
+    releases = sorted(
+        name for name in os.listdir(MODULES_DIR)
+        if os.path.isdir(os.path.join(MODULES_DIR, name))
+    )
+    if len(releases) != 1:
+        sys.exit(f"Expected exactly one kernel release in {MODULES_DIR}, found: {releases}")
+    release = releases[0]
+    expected = os.environ.get("ZAHDAN_KVER")
+    if expected and expected != release:
+        sys.exit(f"ZAHDAN_KVER={expected!r} does not match modules release {release!r}")
+    return release
+
+def debugfs_ls(remote_dir):
+    res = subprocess.run(
+        ["debugfs", "-R", f"ls {remote_dir}", ROOTFS],
+        capture_output=True, text=True,
+    )
+    if res.returncode != 0 or "File not found" in res.stdout:
+        return []
+    return [name for name in res.stdout.split() if name not in (".", "..")]
+
+def existing_module_releases():
+    names = debugfs_ls("/usr/lib/modules")
+    if names:
+        return names
+    return debugfs_ls("/lib/modules")
+
+def queue_remove_tree(remote_dir):
+    # debugfs has no recursive rm: remove leaves bottom-up, then rmdir.
+    for name in debugfs_ls(remote_dir):
+        child = remote_dir.rstrip("/") + "/" + name
+        probe = subprocess.run(
+            ["debugfs", "-R", f"stat {child}", ROOTFS],
+            capture_output=True, text=True,
+        )
+        if probe.returncode == 0 and "Type: directory" in probe.stdout:
+            queue_remove_tree(child)
+            cmds.append(f"rmdir {child}")
+        else:
+            cmds.append(f"rm {child}")
+
 def existing_dirs():
     seen = set(["/"])
     return seen
@@ -120,17 +164,21 @@ write_file(svc_src, "/usr/lib/systemd/system/droidian-device-hacks.service", 0o1
 write_symlink("/usr/lib/systemd/system/multi-user.target.wants/droidian-device-hacks.service", "../droidian-device-hacks.service")
 write_symlink("/usr/bin/droid/droid-get-bt-address.sh", "/usr/lib/adaptation-daria-zahedan/droid-get-bt-address.sh")
 
-# 6. Install all 447 stripped Linux 6.6.138 kernel modules + depmod tables into /usr/lib/modules/
-print("Queueing Linux 6.6.138 kernel modules...")
+# 6. Install the selected kernel release into /usr/lib/modules/, removing
+# any stale release directories already present in the base rootfs.
+KERNEL_RELEASE = selected_kernel_release()
+stale_releases = [r for r in existing_module_releases() if r != KERNEL_RELEASE]
+if stale_releases:
+    print(f"Removing stale kernel module releases from base rootfs: {stale_releases}")
+    for stale in stale_releases:
+        queue_remove_tree(f"/usr/lib/modules/{stale}")
+print(f"Queueing Linux {KERNEL_RELEASE} kernel modules...")
 mod_count = 0
-for root, dirs, files in os.walk(MODULES_DIR):
+for root, dirs, files in os.walk(os.path.join(MODULES_DIR, KERNEL_RELEASE)):
     dirs.sort()
     files.sort()
     rel_dir = os.path.relpath(root, MODULES_DIR)
-    if rel_dir == ".":
-        remote_dir = "/usr/lib/modules"
-    else:
-        remote_dir = "/usr/lib/modules/" + rel_dir
+    remote_dir = "/usr/lib/modules/" + rel_dir
     ensure_dir(remote_dir)
     for fn in files:
         lp = os.path.join(root, fn)

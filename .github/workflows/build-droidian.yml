@@ -63,7 +63,17 @@ jobs:
           mkdir -p "${{ github.workspace }}/ws/kernel-out"
           cd "${{ github.workspace }}/ws/kernel-out"
           BASE="https://github.com/${{ github.repository }}/releases/download/kernel-latest"
-          EXP_SHA="$( (cd "${{ github.workspace }}/ws/build-halium16" && find deviceinfo ramdisk-overlay -type f | LC_ALL=C sort | xargs sha256sum | sha256sum) | awk '{print $1}')"
+          source "${{ github.workspace }}/ws/build-halium16/deviceinfo"
+          KERNEL_SHA="$(git ls-remote "$deviceinfo_kernel_source" "refs/heads/$deviceinfo_kernel_source_branch" | awk '{print $1}')"
+          test -n "$KERNEL_SHA"
+          EXP_SHA="$( (cd "${{ github.workspace }}/ws/build-halium16" && find deviceinfo ramdisk-overlay -type f | LC_ALL=C sort | xargs sha256sum | sha256sum) | awk '{print $1}'):${KERNEL_SHA}"
+          while IFS= read -r spec; do
+            [ -n "$spec" ] || continue
+            url="${spec#*=}"; rev="${url#*#}"; url="${url%%#*}"
+            sha="$(git ls-remote "$url" "refs/heads/$rev" | awk '{print $1}')"
+            test -n "$sha"
+            EXP_SHA="${EXP_SHA}:${sha}"
+          done <<< "$deviceinfo_kernel_extra_repos"
           for f in boot.img init_boot.img vendor_boot.img kernel-modules.tar.gz boot-tools-ramdisks.tar.gz deviceinfo.sha256; do
             curl -fL --retry 3 -o "$f" "$BASE/$f"
           done
@@ -96,7 +106,18 @@ jobs:
             workdir/downloads/ramdisk-vendor_boot.img \
             workdir/downloads/ramdisk-recovery.img-merged-fragment \
             volla-algiz.dtb
-          (cd "${{ github.workspace }}/ws/build-halium16" && find deviceinfo ramdisk-overlay -type f | LC_ALL=C sort | xargs sha256sum | sha256sum) | awk '{print $1}' > "${{ github.workspace }}/ws/kernel-out/deviceinfo.sha256"
+          source deviceinfo
+          KERNEL_SHA="$(git ls-remote "$deviceinfo_kernel_source" "refs/heads/$deviceinfo_kernel_source_branch" | awk '{print $1}')"
+          test -n "$KERNEL_SHA"
+          CACHE_TOKEN="$( (find deviceinfo ramdisk-overlay -type f | LC_ALL=C sort | xargs sha256sum | sha256sum) | awk '{print $1}'):${KERNEL_SHA}"
+          while IFS= read -r spec; do
+            [ -n "$spec" ] || continue
+            url="${spec#*=}"; rev="${url#*#}"; url="${url%%#*}"
+            sha="$(git ls-remote "$url" "refs/heads/$rev" | awk '{print $1}')"
+            test -n "$sha"
+            CACHE_TOKEN="${CACHE_TOKEN}:${sha}"
+          done <<< "$deviceinfo_kernel_extra_repos"
+          printf '%s' "$CACHE_TOKEN" > "${{ github.workspace }}/ws/kernel-out/deviceinfo.sha256"
 
       - name: Update kernel-latest cache release if rebuilt
         if: ${{ steps.fetch_cache.outputs.cached != 'true' }}
@@ -392,6 +413,9 @@ jobs:
           export ZAHDAN_OFFICIAL_ZIP="$WS/images/official-droidian.zip"
           export ZAHDAN_HALIUM16_ANDROID_IMG="$WS/images/halium16/system/var/lib/lxc/android/android-rootfs.img"
           export ZAHDAN_MODULES_DIR="$WS/build-halium16/workdir/tmp/system/lib/modules"
+          mapfile -t _kvers < <(find "$ZAHDAN_MODULES_DIR" -mindepth 1 -maxdepth 1 -type d -printf '%f\n' | sort)
+          test "${#_kvers[@]}" -eq 1 || { echo "Expected exactly one kernel release in $ZAHDAN_MODULES_DIR, found: ${_kvers[*]}" >&2; exit 1; }
+          export ZAHDAN_KVER="${_kvers[0]}"
           export ZAHDAN_ADAPT_DIR="$WS/adaptation-daria-zahedan"
           export ZAHDAN_PATCH_TMP="$WS/images/patch_tmp"
           export ZAHDAN_LIBHYBRIS_TGZ="$WS/out-libhybris.tar.gz"

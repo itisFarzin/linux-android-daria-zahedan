@@ -25,10 +25,27 @@ VENDOR_RAMDISK = os.environ.get("ZAHDAN_VENDOR_RAMDISK", os.path.join(ROOT, "bui
 RECOVERY_RAMDISK = os.environ.get("ZAHDAN_RECOVERY_RAMDISK", os.path.join(ROOT, "build-halium16/workdir/downloads/ramdisk-recovery.img-merged-fragment"))
 DTB_PATH = os.environ.get("ZAHDAN_DTB_PATH", os.path.join(ROOT, "build-halium16/volla-algiz.dtb"))
 
-KVER = os.environ.get("ZAHDAN_KVER") or next(
-    (d for d in sorted(os.listdir(MODULES_DIR)) if os.path.isdir(os.path.join(MODULES_DIR, d))),
-    "6.6.138-4k-g0fc93230a1f5-dirty",
-)
+def selected_kernel_release() -> str:
+    if not os.path.isdir(MODULES_DIR):
+        raise SystemExit(f"Kernel modules directory not found: {MODULES_DIR}")
+    releases = sorted(
+        name for name in os.listdir(MODULES_DIR)
+        if os.path.isdir(os.path.join(MODULES_DIR, name))
+    )
+    if len(releases) != 1:
+        raise SystemExit(
+            f"Expected exactly one kernel release in {MODULES_DIR}, found: {releases}"
+        )
+    release = releases[0]
+    expected = os.environ.get("ZAHDAN_KVER")
+    if expected and expected != release:
+        raise SystemExit(
+            f"ZAHDAN_KVER={expected!r} does not match modules release {release!r}"
+        )
+    return release
+
+
+KVER = selected_kernel_release()
 OUT_DIR = os.environ.get("ZAHDAN_OUT_DIR", os.path.join(ROOT, "output-droidian"))
 RELEASE_DATE = os.environ.get("ZAHDAN_RELEASE_DATE") or datetime.date.today().strftime("%Y%m%d")
 OUT_ZIP_NAME = (
