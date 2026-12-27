@@ -318,7 +318,7 @@ resize_rootfs_image_if_needed() {
 	df_line=$(df -Pk /tmpmnt 2>/dev/null | awk 'NR==2 {print $2 " " $3}')
 	total_kb=${df_line%% *}
 	used_kb=${df_line##* }
-	cur_kb=$(( $(wc -c < "$img") / 1024 ))
+	cur_kb=$(( $(stat -c %s "$img") / 1024 ))
 	rootfs_alloc_kb=$(du -k "$img" | awk '{print $1}')
 	other_used_kb=$((used_kb - rootfs_alloc_kb))
 	[ "$other_used_kb" -lt 0 ] && other_used_kb=0
@@ -492,40 +492,20 @@ mount_kernel_modules() {
 }
 
 load_kernel_modules() {
-	[ ! -d /lib/modules ] && return
+	mkdir -p /lib/modules
+	cd /lib/modules
+	ln -sf /lib/modules "/lib/modules/$(uname -r)"
 
-	kver=$(uname -r)
-	if [ ! -e "/lib/modules/${kver}" ]; then
-		# modprobe expects modules to be in a kernel release subfolder
-		mv /lib/modules "/lib/${kver}"
-		mkdir /lib/modules
-		mv "/lib/${kver}" "/lib/modules/${kver}"
-	fi
+	tell_kmsg "Loading kernel modules from $(pwd)"
 
-	tell_kmsg "Loading kernel modules from /lib/modules/${kver}"
-
-	# Convert modules.blocklist to modprobe.d blacklist
-	mkdir -p /etc/modprobe.d
-	cat "/lib/modules/${kver}"/modules.blocklist | sed -e 's/blocklist/blacklist/g' >> /etc/modprobe.d/blacklist.conf
-
-	# Prefer kmod to built-in busybox utils
-	ln -sf /bin/kmod /sbin/depmod
-	ln -sf /bin/kmod /sbin/insmod
-
-	# kmod modprobe expects modules.dep.bin, so run depmod
-	/sbin/depmod -a
-
-	# Use blacklist and enable verbose output (override the value set by /init)
-	export MODPROBE_OPTIONS="-vb"
-
-	cat "/lib/modules/${kver}/modules.load" | while read line; do
+	cat modules.load | while read line; do
 		set -- $line
 		# Skip commented entries
 		[ "$1" = "#" ] && continue
-		modname=$(basename "$1" .ko)
-		tell_kmsg "Loading $modname"
-		/sbin/modprobe "$modname" > /dev/kmsg 2>&1
+		modprobe -a "$1"
 	done
+
+	cd -
 }
 
 map2dm() {

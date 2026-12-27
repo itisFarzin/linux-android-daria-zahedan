@@ -173,7 +173,7 @@ if command -v e2fsck >/dev/null 2>&1 && command -v resize2fs >/dev/null 2>&1; th
   [ "$rc" -le 1 ] || error "e2fsck failed with rc=$rc"
 
   if [ "$full_resize" = "1" ]; then
-    CUR_KB=$(( $(wc -c < /data/rootfs.img) / 1024 ))
+    CUR_KB=$(( $(stat -c %s /data/rootfs.img) / 1024 ))
     DF_LINE=$( (df -Pk /data 2>/dev/null || df -k /data 2>/dev/null) | awk 'NR>1 && NF>=5 && $(NF-4) ~ /^[0-9]+$/ {print $(NF-4) " " $(NF-3); exit}')
     TOTAL_KB=${DF_LINE%% *}
     USED_KB=${DF_LINE##* }

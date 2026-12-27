@@ -81,7 +81,7 @@ usb_setup_android_usb() {
 }
 
 load_recovery_kernel_modules() {
-    [ ! -e /lib/modules/$(uname -r)/modules.load.recovery ] && return 0
+    [ ! -e "/lib/modules/$(uname -r)/modules.load.recovery" ] && return 0
 
     tell_kmsg "Loading kernel modules for recovery from $(pwd)"
 
@@ -89,9 +89,7 @@ load_recovery_kernel_modules() {
         set -- $line
         # Skip commented entries
         [ "$1" = "#" ] && continue
-        modname=$(basename "$1" .ko)
-        tell_kmsg "Loading $modname"
-        /sbin/modprobe "$modname" > /dev/kmsg 2>&1
+        modprobe -a "$1" > /dev/kmsg 2>&1 || true
     done
 }
 
@@ -111,8 +109,10 @@ usb_setup() {
         done
         sleep 1
     fi
-    # Similar to above but on e.g. MT6877
-    echo 3 > /sys/class/udc/11201000.usb0/device/mode
+    # Similar to above but on e.g. MT6877 (1 = peripheral device mode)
+    for _udc in /sys/class/udc/*/device/mode; do
+        [ -w "$_udc" ] && echo 1 > "$_udc" || true
+    done
 
     if [ -d $ANDROID_USB ]; then
         usb_setup_android_usb "$1"
@@ -150,10 +150,12 @@ inject_loop() {
 usb_setup "halium-initrd telnet 192.168.2.15"
 
 USB_IFACE=notfound
-/sbin/ifconfig rndis0 $LOCAL_IP && USB_IFACE=rndis0
-if [ x$USB_IFACE = xnotfound ]; then
-	/sbin/ifconfig usb0 $LOCAL_IP && USB_IFACE=usb0
-fi
+for _if in usb0 ncm0 rndis0; do
+	if /sbin/ifconfig "$_if" "$LOCAL_IP" up 2>/dev/null; then
+		USB_IFACE="$_if"
+		break
+	fi
+done
 # Report for the logs
 /sbin/ifconfig -a
 
