@@ -197,7 +197,7 @@ if command -v e2fsck >/dev/null 2>&1 && command -v resize2fs >/dev/null 2>&1; th
     resize2fs -f /data/rootfs.img 8G || ui_print "Note: resize2fs skipped"
   fi
 else
-  ui_print "Note: e2fsck/resize2fs not in recovery; rootfs will auto-resize on first boot."
+  ui_print "Note: e2fsck/resize2fs not in recovery; rootfs.img keeps its shipped size (no first-boot resize)."
 fi
 
 ln -sf /halium-system/var/lib/lxc/android/android-rootfs.img /data/android-rootfs.img || true
@@ -976,7 +976,7 @@ def main() -> None:
             "5. Reboot system now.\n\n"
             "Notes:\n"
             "- First boot takes ~30-45 seconds.\n"
-            "- Storage is configured automatically: /userdata and /data/rootfs.img are resized to use the available space on 256GB devices (no manual partitioning or fstab edits needed).\n"
+            "- Storage: the userdata filesystem auto-expands to fill the partition on boot (resize_userdata_if_needed); /data/rootfs.img is sized once at install (above) and not resized on boot.\n"
             "- Hotspot: MTK gen4m uses ap0 alongside wlan0 (nmcli dev wifi hotspot ifname ap0 ...).\n"
             "- Night Light is currently unsupported (wlroots hwcomposer backend exposes gamma_size=0).\n"
         )

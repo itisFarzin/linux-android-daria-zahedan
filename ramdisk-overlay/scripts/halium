@@ -295,63 +295,6 @@ resize_userdata_if_needed() {
 	fi
 }
 
-resize_rootfs_image_if_needed() {
-	# Grow /userdata/rootfs.img (and its ext4 filesystem) to use the available
-	# space on userdata automatically, keeping ~5 GiB headroom on userdata.
-	# Runs before the image is mounted, so offline e2fsck/resize2fs can be used.
-
-	img=$1
-	[ -f "$img" ] || return 0
-
-	# Honor .no_full_resize inside the rootfs image (developer opt-out).
-	mkdir -p /tmp/rootfs-check
-	if mount -o loop,ro "$img" /tmp/rootfs-check 2>/dev/null; then
-		if [ -f /tmp/rootfs-check/.no_full_resize ]; then
-			umount /tmp/rootfs-check
-			tell_kmsg "rootfs image has .no_full_resize, skipping auto-resize"
-			return 0
-		fi
-		umount /tmp/rootfs-check
-	fi
-
-	# Query userdata filesystem total/used (1k blocks) and rootfs file usage.
-	df_line=$(df -Pk /tmpmnt 2>/dev/null | awk 'NR==2 {print $2 " " $3}')
-	total_kb=${df_line%% *}
-	used_kb=${df_line##* }
-	cur_kb=$(( $(wc -c < "$img") / 1024 ))
-	rootfs_alloc_kb=$(du -k "$img" | awk '{print $1}')
-	other_used_kb=$((used_kb - rootfs_alloc_kb))
-	[ "$other_used_kb" -lt 0 ] && other_used_kb=0
-
-	# Keep ~5 GiB headroom on userdata for Android data and future updates.
-	reserve_kb=5242880
-	if [ -z "$total_kb" ] || [ "$total_kb" -le "$reserve_kb" ]; then
-		tell_kmsg "could not determine usable userdata size for rootfs auto-resize"
-		return 0
-	fi
-	target_kb=$((total_kb - other_used_kb - reserve_kb))
-
-	# Only grow when we can add at least ~64 MiB to avoid pointless work.
-	if [ "$target_kb" -le $((cur_kb + 65536)) ]; then
-		tell_kmsg "rootfs image already sized for userdata (${cur_kb} KiB, target ${target_kb} KiB)"
-		return 0
-	fi
-
-	tell_kmsg "growing rootfs image from ${cur_kb} KiB to ${target_kb} KiB to use available userdata"
-	e2fsck -fy "$img" >/dev/null 2>&1
-	rc=$?
-	if [ "$rc" -gt 1 ]; then
-		tell_kmsg "e2fsck failed on rootfs image (rc=$rc), skipping auto-resize"
-		return 0
-	fi
-	if resize2fs -f "$img" "${target_kb}K" >/dev/null 2>&1; then
-		tell_kmsg "resized rootfs image and filesystem to fill userdata"
-	else
-		tell_kmsg "WARNING: resize2fs failed on rootfs image"
-	fi
-}
-
-
 identify_file_layout() {
 	# Determine if we have a Halium rootfs.img & system.img
 
@@ -676,8 +619,12 @@ mountroot() {
 
 	identify_file_layout
 
-	# Auto-expand /userdata/rootfs.img to fill available userdata space on every boot.
-	[ -f /tmpmnt/rootfs.img ] && resize_rootfs_image_if_needed /tmpmnt/rootfs.img
+	# No rootfs auto-resize in initrd: the resize_rootfs_image_if_needed
+	# hook (loop-mount probe + offline e2fsck/resize2fs on rootfs.img)
+	# was removed -- it stalls boot on large images. rootfs.img is
+	# sized at install time by the recovery installer (recovery
+	# update-binary in build_sideload_zip.py) and the userdata
+	# filesystem itself still auto-expands via resize_userdata_if_needed.
 
 	# Default to /dev/mapper/system if no image file is found
 	[ -z "$imagefile" ] && [ -z "$_syspart" ] && _syspart=/dev/mapper/system
