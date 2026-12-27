@@ -599,6 +599,10 @@ mountroot() {
 
 	identify_file_layout
 
+	# Sideload builds store the rootfs at /userdata/rootfs.img; don't let a
+	# default systempart=/dev/mapper/system cmdline shadow it with super/system.
+	[ -n "$imagefile" ] && [ "$_syspart" = "/dev/mapper/system" ] && _syspart=""
+
 	# No rootfs auto-resize in initrd: the resize_rootfs_image_if_needed
 	# hook (loop-mount probe + offline e2fsck/resize2fs on rootfs.img)
 	# was removed -- it stalls boot on large images. rootfs.img is
