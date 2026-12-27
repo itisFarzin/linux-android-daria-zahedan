@@ -155,10 +155,11 @@ jobs:
           if [ "${{ inputs.build_aidl }}" != "true" ]; then
             if curl -fL --retry 2 -o "${{ github.workspace }}/ws/comp-out/aidl-halium16-arm64.tar.gz" "$BASE/aidl-halium16-arm64.tar.gz" && \
                curl -fL --retry 2 -o "${{ github.workspace }}/ws/comp-out/pkgcache-arm64.tar.gz" "$BASE/pkgcache-arm64.tar.gz"; then
-              if ! tar -tzf "${{ github.workspace }}/ws/comp-out/pkgcache-arm64.tar.gz" | grep -qE 'systemd|libc6|libc-bin'; then
+              if ! tar -tzf "${{ github.workspace }}/ws/comp-out/pkgcache-arm64.tar.gz" | grep -qE 'systemd|libc6|libc-bin' && \
+                 tar -tzf "${{ github.workspace }}/ws/comp-out/pkgcache-arm64.tar.gz" | grep -q 'droidian-plamo-wf-full'; then
                 GOT_AIDL=true
               else
-                echo "Cached pkgcache contains core system upgrade packages; forcing clean rebuild."
+                echo "Cached pkgcache stale/contaminated; forcing clean rebuild."
               fi
             fi
           fi
@@ -214,6 +215,8 @@ jobs:
           curl -fL --retry 3 -o "$WS/base-droidian.zip" "$ROOTFS_URL"
           unzip -p "$WS/base-droidian.zip" data/rootfs.img > "$WS/base-rootfs.img"
           debugfs -R "cat /var/lib/dpkg/status" "$WS/base-rootfs.img" > "$WS/droidian-dpkg-status" 2>/dev/null
+          mkdir -p "$WS/droidian-apt-sources"
+          debugfs -R "rdump /etc/apt/sources.list.d $WS/droidian-apt-sources" "$WS/base-rootfs.img" 2>/dev/null || true
           rm -f "$WS/base-droidian.zip" "$WS/base-rootfs.img"
           test -s "$WS/droidian-dpkg-status"
           git clone --depth=1 https://github.com/shk1999/ofono-binder-plugin.git "$WS/ofono-binder-plugin"
@@ -267,8 +270,9 @@ jobs:
             tar -czf /ws/comp-out/aidl-halium16-arm64.tar.gz -C /ws/out-aidl-rootfs usr
           '
           docker run --rm --platform linux/arm64 -v "$WS:/ws" docker.io/library/debian:trixie bash -euo pipefail -c '
+            cp -a /ws/droidian-apt-sources/sources.list.d/. /etc/apt/sources.list.d/ 2>/dev/null || true
             apt-get update -qq
-            apt-get -o Dir::State::status=/ws/droidian-dpkg-status install -d -y --no-install-recommends --no-upgrade openssh-server apparmor
+            apt-get -o Dir::State::status=/ws/droidian-dpkg-status install -d -y --no-install-recommends --no-upgrade openssh-server apparmor droidian-plamo-wf-full
             cp -f /var/cache/apt/archives/*.deb /ws/out-debs/pkgcache/
             for deb in /ws/out-debs/pkgcache/*.deb; do
               dpkg-deb -I "$deb" >/dev/null
@@ -382,9 +386,12 @@ jobs:
           curl -fL --retry 3 -o "$WS/images/halium-16.0-arm64.tar.xz" "$HALIUM_URL"
 
           unzip -p "$WS/images/official-droidian.zip" data/rootfs.img > "$WS/images/droidian-zahedan-halium16-rootfs.img"
-          truncate -s 4500M "$WS/images/droidian-zahedan-halium16-rootfs.img"
+          truncate -s 6500M "$WS/images/droidian-zahedan-halium16-rootfs.img"
           e2fsck -fy "$WS/images/droidian-zahedan-halium16-rootfs.img"
           resize2fs "$WS/images/droidian-zahedan-halium16-rootfs.img"
+          # Phosh purge runs on first boot via the adaptation's
+          # zahedan-purge-phosh service (offline pkgcache context);
+          # no loop-mount surgery on the image here.
           tar -xJf "$WS/images/halium-16.0-arm64.tar.xz" -C "$WS/images/halium16"
 
           export ZAHDAN_ROOT="$WS"

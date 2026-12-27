@@ -32,7 +32,7 @@ KVER = os.environ.get("ZAHDAN_KVER") or next(
 OUT_DIR = os.environ.get("ZAHDAN_OUT_DIR", os.path.join(ROOT, "output-droidian"))
 RELEASE_DATE = os.environ.get("ZAHDAN_RELEASE_DATE") or datetime.date.today().strftime("%Y%m%d")
 OUT_ZIP_NAME = (
-    f"droidian-UNOFFICIAL-phosh-phone-zahedan-algiz-api36-arm64-101.{RELEASE_DATE}.zip"
+    f"droidian-UNOFFICIAL-plasma-phone-zahedan-algiz-api36-arm64-101.{RELEASE_DATE}.zip"
 )
 OUT_ZIP = os.path.join(OUT_DIR, OUT_ZIP_NAME)
 
@@ -801,8 +801,6 @@ def build_overlay(ov_dir: str, rootfs_img: str) -> None:
         "zahedan-apex-setup.sh",
         "zahedan-backlight-guard.py",
         "wait-for-android-apex.sh",
-        "phoc-scale-persist.py",
-        "set-phoc-scale.sh",
         "waydroid-fullscreen.sh",
     ):
         p_exe = os.path.join(ov_dir, "usr/lib/adaptation-daria-zahedan", exe)
