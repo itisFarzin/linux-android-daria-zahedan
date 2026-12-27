@@ -215,8 +215,7 @@ jobs:
           curl -fL --retry 3 -o "$WS/base-droidian.zip" "$ROOTFS_URL"
           unzip -p "$WS/base-droidian.zip" data/rootfs.img > "$WS/base-rootfs.img"
           debugfs -R "cat /var/lib/dpkg/status" "$WS/base-rootfs.img" > "$WS/droidian-dpkg-status" 2>/dev/null
-          mkdir -p "$WS/droidian-apt-sources"
-          debugfs -R "rdump /etc/apt/sources.list.d $WS/droidian-apt-sources" "$WS/base-rootfs.img" 2>/dev/null || true
+          debugfs -R "cat /etc/apt/sources.list" "$WS/base-rootfs.img" > "$WS/droidian-sources.list" 2>/dev/null || true
           rm -f "$WS/base-droidian.zip" "$WS/base-rootfs.img"
           test -s "$WS/droidian-dpkg-status"
           git clone --depth=1 https://github.com/shk1999/ofono-binder-plugin.git "$WS/ofono-binder-plugin"
@@ -270,7 +269,7 @@ jobs:
             tar -czf /ws/comp-out/aidl-halium16-arm64.tar.gz -C /ws/out-aidl-rootfs usr
           '
           docker run --rm --platform linux/arm64 -v "$WS:/ws" docker.io/library/debian:trixie bash -euo pipefail -c '
-            cp -a /ws/droidian-apt-sources/sources.list.d/. /etc/apt/sources.list.d/ 2>/dev/null || true
+            printf "deb [trusted=yes arch=arm64] https://staging.repo.droidian.org/ trixie main\n" > /etc/apt/sources.list.d/droidian-staging.list
             apt-get update -qq
             apt-get -o Dir::State::status=/ws/droidian-dpkg-status install -d -y --no-install-recommends --no-upgrade openssh-server apparmor droidian-plamo-wf-full
             cp -f /var/cache/apt/archives/*.deb /ws/out-debs/pkgcache/
