@@ -1,0 +1,82 @@
+name: Build Panfrost G68 DRI driver (Mesa 25.0.7)
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/build-panfrost-g68.yml
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Install cross build dependencies
+        run: |
+          sudo dpkg --add-architecture arm64
+          sudo tee /etc/apt/sources.list.d/arm64-ports.list >/dev/null <<'EOF'
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble main universe
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-updates main universe
+          deb [arch=arm64] http://ports.ubuntu.com/ubuntu-ports noble-security main universe
+          EOF
+          sudo sed -i 's/^deb /deb [arch=amd64] /' /etc/apt/sources.list
+          sudo sed -i '/^URIs:/a Architectures: amd64' /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq \
+            curl xz-utils meson ninja-build flex bison pkg-config python3-mako \
+            gcc-aarch64-linux-gnu g++-aarch64-linux-gnu \
+            pkg-config-aarch64-linux-gnu \
+            libdrm-dev:arm64 libwayland-dev:arm64 libexpat1-dev:arm64 \
+            zlib1g-dev:arm64 libelf-dev:arm64 libzstd-dev:arm64
+
+      - name: Fetch Mesa 25.0.7 and patch in Mali-G68 (0x9204)
+        run: |
+          curl -fL --retry 3 -o mesa.tar.xz https://archive.mesa3d.org/mesa-25.0.7.tar.xz
+          tar -xf mesa.tar.xz
+          cd mesa-25.0.7
+          python3 - <<'PY'
+          p = 'src/panfrost/lib/pan_props.c'
+          s = open(p).read()
+          needle = '        MODEL(0x9093, 0, "G57",    "TNAx", HAS_ANISO,         16384, {}),\n'
+          assert needle in s, 'G57 line not found'
+          add = '        MODEL(0x9204, 0, "G68",    "TNAx", HAS_ANISO,         16384, {}),\n'
+          assert add not in s, 'G68 already present'
+          s = s.replace(needle, needle + add, 1)
+          open(p, 'w').write(s)
+          PY
+          grep -n 'G68' src/panfrost/lib/pan_props.c
+
+      - name: Cross-compile only panfrost_dri.so
+        run: |
+          cat > aarch64-cross.ini <<'EOF'
+          [binaries]
+          c = 'aarch64-linux-gnu-gcc'
+          cpp = 'aarch64-linux-gnu-g++'
+          ar = 'aarch64-linux-gnu-ar'
+          strip = 'aarch64-linux-gnu-strip'
+          pkgconfig = 'aarch64-linux-gnu-pkg-config'
+
+          [host_machine]
+          system = 'linux'
+          cpu_family = 'aarch64'
+          cpu = 'aarch64'
+          endian = 'little'
+          EOF
+          cd mesa-25.0.7
+          meson setup build --cross-file ../aarch64-cross.ini \
+            -Dgallium-drivers=panfrost \
+            -Dvulkan-drivers= \
+            -Dplatforms=drm,surfaceless \
+            -Dglx=disabled \
+            -Degl=enabled \
+            -Dgles1=disabled -Dgles2=disabled \
+            -Dbuildtype=release \
+            -Dlibdir=lib/aarch64-linux-gnu
+          ninja -C build src/gallium/targets/dri/panfrost_dri.so
+          file build/src/gallium/targets/dri/panfrost_dri.so
+          strings build/src/gallium/targets/dri/panfrost_dri.so | grep -i G68
+
+      - name: Upload panfrost_dri.so
+        uses: actions/upload-artifact@v4
+        with:
+          name: panfrost-g68-dri
+          path: mesa-25.0.7/build/src/gallium/targets/dri/panfrost_dri.so
