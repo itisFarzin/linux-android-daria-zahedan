@@ -98,6 +98,7 @@ ged.ko
 generic_debugfs.ko
 gf_tee.ko
 goodix_core.ko
+gpufreq_panfrost_regulator.ko
 gps_drv_dl_v030.ko
 gz_ipc_mod.ko
 gz_irq_mod.ko
